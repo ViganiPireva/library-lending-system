@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+*.pyo
+
+.venv/
+venv/
+env/
+
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Local SQLite database — schema lives in alembic/versions, not in the DB file.
+library.db
+*.sqlite
+*.sqlite3
+
+# IDE / tooling
+.vscode/
+.idea/
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
