@@ -4,71 +4,53 @@ A FastAPI library lending backend that exposes JSON endpoints for managing books
 
 ## Setup
 
-Requires Python 3.11 or newer.
+Two supported setups. Pick one.
 
-Create a virtual environment and install dependencies:
+### Local with SQLite
 
-```
-python -m venv .venv
-```
-
-On Windows (PowerShell):
-
-```
-.venv\Scripts\activate
-```
-
-On macOS or Linux:
-
-```
-source .venv/bin/activate
-```
-
-Install requirements:
+Requires Python 3.11+. Create and activate a venv first if you prefer (`python -m venv .venv && source .venv/bin/activate` — `.venv\Scripts\activate` on Windows PowerShell).
 
 ```
 pip install -r requirements.txt
-```
-
-Apply the database migrations (creates all tables on a fresh database):
-
-```
 alembic upgrade head
-```
-
-Seed the database (wipes existing data and populates realistic sample data):
-
-```
 python -m scripts.seed
+export API_KEY=your-secret    # optional in dev; if unset, write-endpoint auth is disabled
+uvicorn app.main:app --reload
 ```
 
-Configure the API key (optional but required for production). Copy `.env.example` to `.env` and set a real value, or export it directly:
+The server starts at http://localhost:8000. Interactive docs live at http://localhost:8000/docs.
+
+### Production-like with Docker + Postgres
+
+Requires Docker Desktop (or any Docker Engine with Compose v2). One command brings up Postgres, runs Alembic migrations, seeds, and starts the API:
 
 ```
-export API_KEY=changeme-in-production
+docker compose up --build
 ```
 
-If `API_KEY` is unset the server starts in dev mode and write endpoints (POST/PATCH/DELETE) are unauthenticated — fine for local work, never for prod.
+Override the API key from the host shell:
 
-Run the test suite (auth is exercised by default — conftest.py sets `API_KEY` for the pytest process only, so this does not require the env var to be set in your shell):
+```
+API_KEY=your-secret docker compose up --build
+```
+
+If `API_KEY` is not set in the host shell, `docker-compose.yml` falls back to `changeme-in-production` for the running container. The API is exposed at http://localhost:8000.
+
+Verify with:
+
+```
+curl http://localhost:8000/api/v1/health
+```
+
+Tear down (and wipe the Postgres volume) with `docker compose down -v`.
+
+### Running tests
 
 ```
 pytest -v
 ```
 
-Run the API server:
-
-```
-uvicorn app.main:app --reload
-```
-
-The server starts at http://localhost:8000.
-
-The exact command to start the server is:
-
-```
-uvicorn app.main:app --reload
-```
+The pytest suite uses an in-memory SQLite engine and sets `API_KEY` for the pytest process via `conftest.py`, so no shell-level env var is required.
 
 ## Endpoints
 

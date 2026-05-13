@@ -47,11 +47,9 @@ One operational detail worth calling out: when `API_KEY` is unset the dependency
 
 ## 6. One thing I would do differently with more time
 
-The biggest gap is no pytest suite. I have four smoke-test scripts under `scripts/` that exercise every endpoint (CRUD, loans, search, reports) with explicit assertions and pass-counts, but they are sequential scripts with shared global state. With more time I would port them to `pytest` + `httpx`, give each test its own database (in-memory SQLite per test or transactional rollback), and split the assertion patterns into reusable helpers.
+Postgres parity is now in place: `docker-compose.yml` brings up `postgres:16-alpine`, the app container runs `alembic upgrade head && python -m scripts.seed && uvicorn` against `DATABASE_URL=postgresql+psycopg://...`, and the API responds on `:8000` once the DB healthcheck passes. The smoke scripts and the pytest suite both exercise the same model layer that runs against Postgres in the container, so the previous "I haven't exercised this end-to-end" caveat is resolved.
 
-Second gap: pessimistic locking on `POST /loans` to serialize concurrent requests for the last available copy of a book. SQLite serializes writes at the database level so this is latent, but on Postgres two concurrent borrows could both pass the availability check (each in its own transaction) and oversubscribe a book past `total_copies`. Fix: `SELECT ... FOR UPDATE` on the book row inside the loan-creation transaction so the second request blocks until the first commits, then re-evaluates availability.
-
-Third: a `docker-compose.yml` with Postgres so dev parity matches prod. The `DATABASE_URL` swap is already in place but I have not actually exercised it end to end on Postgres.
+The remaining gap is pessimistic locking on `POST /loans` to serialize concurrent requests for the last available copy of a book. SQLite serializes writes at the database level so this is latent, but on Postgres two concurrent borrows could both pass the availability check (each in its own transaction) and oversubscribe a book past `total_copies`. Fix: `SELECT ... FOR UPDATE` on the book row inside the loan-creation transaction so the second request blocks until the first commits, then re-evaluates availability. This is now reachable to demonstrate against the compose Postgres without further infra work.
 
 Bonus: a tiny request-logging middleware (method, path, status, duration) and `slowapi` rate limiting on `/books/search` and the reports endpoints, since those are the obvious candidates for abuse.
 

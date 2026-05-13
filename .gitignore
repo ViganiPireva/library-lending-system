@@ -18,6 +18,9 @@ library.db
 *.sqlite
 *.sqlite3
 
+# Docker Postgres volume (lives at repo root if docker-compose creates it locally).
+pgdata/
+
 # IDE / tooling
 .vscode/
 .idea/
