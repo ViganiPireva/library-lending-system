@@ -1,78 +1,95 @@
 # Library Lending System
 
-A FastAPI library lending backend that exposes JSON endpoints for managing books, members, authors, and categories, lending books out as loans, and reporting on borrowing activity. It includes a search endpoint with composable filters (free-text title match, category, author, year range, availability), three sort modes (title, published year, popularity), and pagination. Reports cover top borrowers and currently overdue loans. The data layer uses SQLAlchemy 2.x with SQLite by default and can be pointed at Postgres by setting the `DATABASE_URL` environment variable.
+A backend API for a small library lending system. Built with FastAPI and SQLAlchemy, backed by SQLite for local development or Postgres via Docker for the production-like path. Implements full CRUD for books, members, authors, and categories; loan operations (borrow, return, list with filters); a paginated and filterable book search endpoint; and reporting endpoints for top borrowers and overdue loans. All endpoints are documented via FastAPI's OpenAPI integration at `/docs`.
 
 ## Setup
 
-Two supported setups. Pick one.
-
 ### Local with SQLite
 
-Requires Python 3.11+. Create and activate a venv first if you prefer (`python -m venv .venv && source .venv/bin/activate` — `.venv\Scripts\activate` on Windows PowerShell).
+Requires Python 3.11 or newer.
 
-```
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# or: source .venv/bin/activate  # macOS / Linux
 pip install -r requirements.txt
 alembic upgrade head
 python -m scripts.seed
-export API_KEY=your-secret    # optional in dev; if unset, write-endpoint auth is disabled
 uvicorn app.main:app --reload
 ```
 
-The server starts at http://localhost:8000. Interactive docs live at http://localhost:8000/docs.
+API on http://localhost:8000, interactive docs at http://localhost:8000/docs.
 
 ### Production-like with Docker + Postgres
 
-Requires Docker Desktop (or any Docker Engine with Compose v2). One command brings up Postgres, runs Alembic migrations, seeds, and starts the API:
-
-```
+```bash
 docker compose up --build
 ```
 
-Override the API key from the host shell:
-
-```
-API_KEY=your-secret docker compose up --build
-```
-
-If `API_KEY` is not set in the host shell, `docker-compose.yml` falls back to `changeme-in-production` for the running container. The API is exposed at http://localhost:8000.
-
-Verify with:
-
-```
-curl http://localhost:8000/api/v1/health
-```
-
-Tear down (and wipe the Postgres volume) with `docker compose down -v`.
+Same endpoints on http://localhost:8000. Stop with `docker compose down`. Wipe the Postgres volume with `docker compose down -v`.
 
 ### Running tests
 
-```
+```bash
 pytest -v
 ```
 
-The pytest suite uses an in-memory SQLite engine and sets `API_KEY` for the pytest process via `conftest.py`, so no shell-level env var is required.
+Tests use in-memory SQLite. No shell env var needed; `conftest.py` sets the API key for the test process.
+
+## API key
+
+All POST, PATCH, and DELETE endpoints require an `X-API-Key` header. GET endpoints, `/health`, `/docs`, and the loan-history endpoint are open.
+
+- In Docker: the key defaults to `changeme-in-production` (see `docker-compose.yml`). Override with a `.env` file or a shell env var (`API_KEY=mykey docker compose up --build`).
+- In local dev: if `API_KEY` is unset, the app logs a startup WARNING and bypasses auth so local development stays frictionless. If set, it enforces.
+- Missing or wrong key returns 401 with `{"error": {"code": "unauthorized", "message": "Invalid or missing API key"}}`.
 
 ## Endpoints
 
-All endpoints are mounted under `/api/v1`. Full interactive docs (Swagger UI) are available at http://localhost:8000/docs once the server is running.
+Full request and response schemas are at `/docs`.
 
-- `GET /api/v1/health` returns `{"status": "ok", "library": "open"}`
-- Books: `GET /api/v1/books`, `POST /api/v1/books`, `GET /api/v1/books/{id}`, `PATCH /api/v1/books/{id}`, `DELETE /api/v1/books/{id}`, `GET /api/v1/books/search`, `GET /api/v1/books/{id}/loan-history`
-- Members: `GET /api/v1/members`, `POST /api/v1/members`, `GET /api/v1/members/{id}`, `PATCH /api/v1/members/{id}`, `DELETE /api/v1/members/{id}`
-- Authors: `GET /api/v1/authors`, `POST /api/v1/authors`, `GET /api/v1/authors/{id}`, `PATCH /api/v1/authors/{id}`, `DELETE /api/v1/authors/{id}`
-- Categories: `GET /api/v1/categories`, `POST /api/v1/categories`, `GET /api/v1/categories/{id}`, `PATCH /api/v1/categories/{id}`, `DELETE /api/v1/categories/{id}`
-- Loans: `GET /api/v1/loans` (filters: `member_id`, `book_id`, `status`), `POST /api/v1/loans`, `POST /api/v1/loans/{id}/return`
-- Reports: `GET /api/v1/reports/top-borrowers?limit=N`, `GET /api/v1/reports/overdue-loans`
+```
+GET    /api/v1/health
+GET    /api/v1/books                                list, paginated
+GET    /api/v1/books/{id}
+POST   /api/v1/books                                (auth)
+PATCH  /api/v1/books/{id}                           (auth)
+DELETE /api/v1/books/{id}                           (auth)
+GET    /api/v1/books/search                         filtered, sorted, paginated
+GET    /api/v1/books/{id}/loan-history              paginated, DESC by loan_date
+GET    /api/v1/members, /{id}, POST, PATCH, DELETE  (writes need auth)
+GET    /api/v1/authors, /{id}, POST, PATCH, DELETE  (writes need auth)
+GET    /api/v1/categories, /{id}, POST, PATCH, DELETE  (writes need auth)
+POST   /api/v1/loans                                borrow (auth)
+POST   /api/v1/loans/{id}/return                    return (auth)
+GET    /api/v1/loans                                filters: member_id, book_id, status
+GET    /api/v1/reports/top-borrowers?limit=N
+GET    /api/v1/reports/overdue-loans
+```
+
+## Migrations
+
+Schema is managed by Alembic, not `Base.metadata.create_all`. From a fresh clone:
+
+```bash
+alembic upgrade head
+```
+
+After changing models:
+
+```bash
+alembic revision --autogenerate -m "description"
+alembic upgrade head
+```
 
 ## Notes
 
 lighthouse
 
-Known limitations (things I would fix with more time):
+The line above is a deployment health-check token required by the brief.
 
-- The four smoke scripts under `scripts/` (`smoke_test.py`, `smoke_loans.py`, `smoke_search.py`, `smoke_reports.py`) still exist alongside `pytest`. The pytest suite is the source of truth for correctness; the smoke scripts are kept because they exercise a live `uvicorn` instead of `TestClient`, which catches a different class of issue (process startup, real HTTP framing).
-- API key auth is a single shared `X-API-Key` header, not per-user. No rate limiting. A production deployment would use OAuth2/JWT or short-lived tokens with per-caller identity.
-- Search uses `lower(title) LIKE` for portability across SQLite and Postgres. For a larger catalog a real full-text index (Postgres `tsvector`) or an external search engine would be more appropriate.
-- Flipping a member to `is_active = false` does not force-return their outstanding loans. The "inactive member cannot borrow" rule is enforced only at loan creation.
-- The seed pins `TODAY = date(2026, 5, 11)` so loan states (active vs overdue) stay stable across runs. If the server clock is far past that date, some seeded "active" loans will already read as "overdue" through the API. Behaviour is correct, just worth noting.
-- Member deletion cascades historical (returned) loans because the schema cascades `Loan` from `Member`. In a real product I would null the FK or move them to an archival table to preserve the audit trail.
+## Limitations and known gaps
+
+- The borrow flow does not use pessimistic row locking, so two concurrent borrow requests for the last copy of a book could both succeed under contention. Fine for a single-librarian system; for production add `SELECT ... FOR UPDATE` on the book row inside the borrow transaction.
+- API key is a single shared secret, not per-user. The brief asked for "a simple API key check"; per-user authentication is out of scope.
+- No rate limiting or audit logging.

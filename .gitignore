@@ -1,31 +1,11 @@
 __pycache__/
 *.pyc
 *.pyo
-
 .venv/
 venv/
-env/
-
-# Local secrets — .env.example is the committed template; .env stays local.
-.env
-
 .ruff_cache/
 .pytest_cache/
-.mypy_cache/
-
-# Local SQLite database — schema lives in alembic/versions, not in the DB file.
+.env
 library.db
-*.sqlite
-*.sqlite3
-
-# Docker Postgres volume (lives at repo root if docker-compose creates it locally).
 pgdata/
-
-# IDE / tooling
-.vscode/
-.idea/
-.claude/
-
-# OS
-.DS_Store
-Thumbs.db
+alembic/__pycache__/
