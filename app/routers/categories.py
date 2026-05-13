@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import schemas as s
+from ..auth import verify_api_key
 from ..database import get_db
 from ..models import Book, Category
 
@@ -28,7 +29,12 @@ def get_category(category_id: int, db: Session = Depends(get_db)):
     return c
 
 
-@router.post("", response_model=s.CategoryRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=s.CategoryRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
 def create_category(payload: s.CategoryCreate, db: Session = Depends(get_db)):
     if db.scalar(select(Category).where(Category.name == payload.name)):
         raise HTTPException(
@@ -41,7 +47,11 @@ def create_category(payload: s.CategoryCreate, db: Session = Depends(get_db)):
     return c
 
 
-@router.patch("/{category_id}", response_model=s.CategoryRead)
+@router.patch(
+    "/{category_id}",
+    response_model=s.CategoryRead,
+    dependencies=[Depends(verify_api_key)],
+)
 def update_category(
     category_id: int, payload: s.CategoryUpdate, db: Session = Depends(get_db)
 ):
@@ -63,7 +73,11 @@ def update_category(
     return c
 
 
-@router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{category_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_api_key)],
+)
 def delete_category(category_id: int, db: Session = Depends(get_db)):
     c = db.get(Category, category_id)
     if c is None:

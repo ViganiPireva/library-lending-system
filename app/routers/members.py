@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import schemas as s
+from ..auth import verify_api_key
 from ..database import get_db
 from ..models import Loan, Member
 
@@ -30,7 +31,12 @@ def get_member(member_id: int, db: Session = Depends(get_db)):
     return m
 
 
-@router.post("", response_model=s.MemberRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=s.MemberRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
 def create_member(payload: s.MemberCreate, db: Session = Depends(get_db)):
     if db.scalar(select(Member).where(Member.email == payload.email)):
         raise HTTPException(
@@ -48,7 +54,11 @@ def create_member(payload: s.MemberCreate, db: Session = Depends(get_db)):
     return m
 
 
-@router.patch("/{member_id}", response_model=s.MemberRead)
+@router.patch(
+    "/{member_id}",
+    response_model=s.MemberRead,
+    dependencies=[Depends(verify_api_key)],
+)
 def update_member(
     member_id: int, payload: s.MemberUpdate, db: Session = Depends(get_db)
 ):
@@ -70,7 +80,11 @@ def update_member(
     return m
 
 
-@router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{member_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_api_key)],
+)
 def delete_member(member_id: int, db: Session = Depends(get_db)):
     m = db.get(Member, member_id)
     if m is None:

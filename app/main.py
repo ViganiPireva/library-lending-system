@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -10,6 +11,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .database import engine
 
+# Ensure app loggers (app.main, app.auth, ...) are visible at INFO. Uvicorn
+# configures its own loggers separately, so this only affects our messages.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
 logger = logging.getLogger(__name__)
 
 
@@ -19,6 +24,14 @@ async def lifespan(app: FastAPI):
     # missing migration shows up loudly at startup instead of as a 500 later.
     tables = sorted(inspect(engine).get_table_names())
     logger.info("Tables present: %s", tables)
+
+    if os.getenv("API_KEY"):
+        logger.info("API key auth enabled")
+    else:
+        logger.warning(
+            "API_KEY env var not set — write endpoints are unauthenticated. "
+            "Set API_KEY before production use."
+        )
     yield
 
 

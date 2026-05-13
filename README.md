@@ -42,6 +42,14 @@ Seed the database (wipes existing data and populates realistic sample data):
 python -m scripts.seed
 ```
 
+Configure the API key (optional but required for production). Copy `.env.example` to `.env` and set a real value, or export it directly:
+
+```
+export API_KEY=changeme-in-production
+```
+
+If `API_KEY` is unset the server starts in dev mode and write endpoints (POST/PATCH/DELETE) are unauthenticated — fine for local work, never for prod.
+
 Run the API server:
 
 ```
@@ -61,7 +69,7 @@ uvicorn app.main:app --reload
 All endpoints are mounted under `/api/v1`. Full interactive docs (Swagger UI) are available at http://localhost:8000/docs once the server is running.
 
 - `GET /api/v1/health` returns `{"status": "ok", "library": "open"}`
-- Books: `GET /api/v1/books`, `POST /api/v1/books`, `GET /api/v1/books/{id}`, `PATCH /api/v1/books/{id}`, `DELETE /api/v1/books/{id}`, `GET /api/v1/books/search`
+- Books: `GET /api/v1/books`, `POST /api/v1/books`, `GET /api/v1/books/{id}`, `PATCH /api/v1/books/{id}`, `DELETE /api/v1/books/{id}`, `GET /api/v1/books/search`, `GET /api/v1/books/{id}/loan-history`
 - Members: `GET /api/v1/members`, `POST /api/v1/members`, `GET /api/v1/members/{id}`, `PATCH /api/v1/members/{id}`, `DELETE /api/v1/members/{id}`
 - Authors: `GET /api/v1/authors`, `POST /api/v1/authors`, `GET /api/v1/authors/{id}`, `PATCH /api/v1/authors/{id}`, `DELETE /api/v1/authors/{id}`
 - Categories: `GET /api/v1/categories`, `POST /api/v1/categories`, `GET /api/v1/categories/{id}`, `PATCH /api/v1/categories/{id}`, `DELETE /api/v1/categories/{id}`
@@ -75,7 +83,7 @@ lighthouse
 Known limitations (things I would fix with more time):
 
 - No automated pytest suite. There are four smoke scripts under `scripts/` (`smoke_test.py`, `smoke_loans.py`, `smoke_search.py`, `smoke_reports.py`) that exercise every endpoint with assertions, but they are sequential scripts with shared state, not pytest fixtures.
-- No authentication and no rate limiting. The API trusts the caller.
+- API key auth is a single shared `X-API-Key` header, not per-user. No rate limiting. A production deployment would use OAuth2/JWT or short-lived tokens with per-caller identity.
 - Search uses `lower(title) LIKE` for portability across SQLite and Postgres. For a larger catalog a real full-text index (Postgres `tsvector`) or an external search engine would be more appropriate.
 - Flipping a member to `is_active = false` does not force-return their outstanding loans. The "inactive member cannot borrow" rule is enforced only at loan creation.
 - The seed pins `TODAY = date(2026, 5, 11)` so loan states (active vs overdue) stay stable across runs. If the server clock is far past that date, some seeded "active" loans will already read as "overdue" through the API. Behaviour is correct, just worth noting.

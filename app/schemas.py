@@ -213,6 +213,24 @@ class LoanSearchResponse(BaseModel):
     total_pages: int
 
 
+class BookLoanHistoryItem(BaseModel):
+    loan_id: int
+    member_id: int
+    member_name: str
+    loan_date: date
+    due_date: date
+    return_date: Optional[date] = None
+    status: str  # "active" | "returned" | "overdue"
+
+
+class BookLoanHistoryResponse(BaseModel):
+    items: list[BookLoanHistoryItem]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
+
+
 # ---------------------------------------------------------------------------
 # Errors
 # ---------------------------------------------------------------------------

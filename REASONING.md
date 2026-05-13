@@ -37,7 +37,15 @@ That is bad data hygiene. The 409 forces the caller to confront the problem: get
 
 (For historical, already-returned loans the cascade does still fire, which is a tradeoff. Schema-wise it keeps the model simple, but it means we lose return history when an old account is deleted. In a real product I would either null the member FK on delete, or move the rows to an archival table.)
 
-## 5. One thing I would do differently with more time
+## 5. Why a single shared API key for auth
+
+The brief asks for write endpoints (POST/PATCH/DELETE) to require a header check; reads stay open. The simplest thing that satisfies the spec is an `X-API-Key` header compared against `API_KEY` from the environment, wired in as a FastAPI route dependency on the write routes. The 401 body reuses the existing structured-error handler in `app/main.py`, so the shape stays consistent with every other error path.
+
+What this is NOT: per-user authentication, scopes, expiry, or revocation. A real deployment would use OAuth2 with short-lived bearer tokens (or a JWT verified against a JWKS endpoint), tie each request to a caller identity, and have an audit trail of who created/updated which loan. Those are the right next steps; for an assessment that explicitly says "simple API key check", introducing a JWT library plus a key-management story would have been over-engineering.
+
+One operational detail worth calling out: when `API_KEY` is unset the dependency early-returns and the request goes through. This is the documented dev-mode path so the smoke scripts (and any local poke-the-API session) work without configuration. The startup logger emits a `WARNING` in that mode and an `INFO` when auth is on, so the active mode is visible in the server's first lines of output. Production should always set `API_KEY` (the README and `.env.example` say so).
+
+## 6. One thing I would do differently with more time
 
 The biggest gap is no pytest suite. I have four smoke-test scripts under `scripts/` that exercise every endpoint (CRUD, loans, search, reports) with explicit assertions and pass-counts, but they are sequential scripts with shared global state. With more time I would port them to `pytest` + `httpx`, give each test its own database (in-memory SQLite per test or transactional rollback), and split the assertion patterns into reusable helpers.
 
@@ -47,7 +55,7 @@ Third: a `docker-compose.yml` with Postgres so dev parity matches prod. The `DAT
 
 Bonus: a tiny request-logging middleware (method, path, status, duration) and `slowapi` rate limiting on `/books/search` and the reports endpoints, since those are the obvious candidates for abuse.
 
-## 6. External resources used
+## 7. External resources used
 
 - FastAPI documentation (https://fastapi.tiangolo.com/) for path operations, dependency injection, `response_model`, exception handlers, and `TestClient`.
 - SQLAlchemy 2.x documentation (https://docs.sqlalchemy.org/en/20/) for `Mapped` / `mapped_column` 2.0 style, the `select()` API, the `selectinload` vs `joinedload` decision, and scalar / correlated subqueries (used for the `available_only` filter).

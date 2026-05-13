@@ -1,3 +1,4 @@
+from datetime import date
 from math import ceil
 from typing import Literal, Optional
 
@@ -6,8 +7,9 @@ from sqlalchemy import asc, desc, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import schemas as s
+from ..auth import verify_api_key
 from ..database import get_db
-from ..models import Author, Book, Category, Loan, book_authors
+from ..models import Author, Book, Category, Loan, Member, book_authors
 
 router = APIRouter(prefix="/books", tags=["books"])
 
@@ -197,7 +199,12 @@ def get_book(book_id: int, db: Session = Depends(get_db)):
     return book
 
 
-@router.post("", response_model=s.BookRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=s.BookRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
 def create_book(payload: s.BookCreate, db: Session = Depends(get_db)):
     if db.scalar(select(Book).where(Book.isbn == payload.isbn)):
         raise HTTPException(
@@ -224,7 +231,11 @@ def create_book(payload: s.BookCreate, db: Session = Depends(get_db)):
     return _load_book(db, book.id)
 
 
-@router.patch("/{book_id}", response_model=s.BookRead)
+@router.patch(
+    "/{book_id}",
+    response_model=s.BookRead,
+    dependencies=[Depends(verify_api_key)],
+)
 def update_book(book_id: int, payload: s.BookUpdate, db: Session = Depends(get_db)):
     book = _load_book(db, book_id)
     if book is None:
@@ -255,7 +266,11 @@ def update_book(book_id: int, payload: s.BookUpdate, db: Session = Depends(get_d
     return _load_book(db, book.id)
 
 
-@router.delete("/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{book_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_api_key)],
+)
 def delete_book(book_id: int, db: Session = Depends(get_db)):
     book = db.get(Book, book_id)
     if book is None:
@@ -278,3 +293,76 @@ def delete_book(book_id: int, db: Session = Depends(get_db)):
     db.delete(book)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{book_id}/loan-history", response_model=s.BookLoanHistoryResponse)
+def book_loan_history(
+    book_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """All loans (active and returned) for a single book, paginated and ordered
+    most-recent-first. Joins members to embed `member_name` without lazy loads.
+    """
+    if db.get(Book, book_id) is None:
+        raise HTTPException(status_code=404, detail=f"Book {book_id} not found")
+
+    total = db.scalar(
+        select(func.count()).select_from(Loan).where(Loan.book_id == book_id)
+    ) or 0
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
+
+    if total == 0 or page > total_pages:
+        return s.BookLoanHistoryResponse(
+            items=[],
+            page=page,
+            page_size=page_size,
+            total=total,
+            total_pages=total_pages,
+        )
+
+    items_stmt = (
+        select(
+            Loan.id,
+            Loan.member_id,
+            Member.full_name.label("member_name"),
+            Loan.loan_date,
+            Loan.due_date,
+            Loan.return_date,
+        )
+        .join(Member, Member.id == Loan.member_id)
+        .where(Loan.book_id == book_id)
+        .order_by(desc(Loan.loan_date), desc(Loan.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+
+    today = date.today()
+    items: list[s.BookLoanHistoryItem] = []
+    for row in db.execute(items_stmt).all():
+        if row.return_date is not None:
+            row_status = "returned"
+        elif row.due_date < today:
+            row_status = "overdue"
+        else:
+            row_status = "active"
+        items.append(
+            s.BookLoanHistoryItem(
+                loan_id=row.id,
+                member_id=row.member_id,
+                member_name=row.member_name,
+                loan_date=row.loan_date,
+                due_date=row.due_date,
+                return_date=row.return_date,
+                status=row_status,
+            )
+        )
+
+    return s.BookLoanHistoryResponse(
+        items=items,
+        page=page,
+        page_size=page_size,
+        total=total,
+        total_pages=total_pages,
+    )

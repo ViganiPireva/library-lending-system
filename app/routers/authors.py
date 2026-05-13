@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import schemas as s
+from ..auth import verify_api_key
 from ..database import get_db
 from ..models import Author, book_authors
 
@@ -28,7 +29,12 @@ def get_author(author_id: int, db: Session = Depends(get_db)):
     return a
 
 
-@router.post("", response_model=s.AuthorRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=s.AuthorRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
 def create_author(payload: s.AuthorCreate, db: Session = Depends(get_db)):
     a = Author(full_name=payload.full_name, country=payload.country)
     db.add(a)
@@ -37,7 +43,11 @@ def create_author(payload: s.AuthorCreate, db: Session = Depends(get_db)):
     return a
 
 
-@router.patch("/{author_id}", response_model=s.AuthorRead)
+@router.patch(
+    "/{author_id}",
+    response_model=s.AuthorRead,
+    dependencies=[Depends(verify_api_key)],
+)
 def update_author(
     author_id: int, payload: s.AuthorUpdate, db: Session = Depends(get_db)
 ):
@@ -51,7 +61,11 @@ def update_author(
     return a
 
 
-@router.delete("/{author_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{author_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_api_key)],
+)
 def delete_author(author_id: int, db: Session = Depends(get_db)):
     a = db.get(Author, author_id)
     if a is None:

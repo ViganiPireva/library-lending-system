@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import schemas as s
+from ..auth import verify_api_key
 from ..database import get_db
 from ..models import Book, Loan, Member
 
@@ -14,7 +15,12 @@ router = APIRouter(prefix="/loans", tags=["loans"])
 LoanStatus = Literal["active", "returned", "overdue"]
 
 
-@router.post("", response_model=s.LoanRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=s.LoanRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
 def create_loan(payload: s.LoanCreate, db: Session = Depends(get_db)):
     member = db.get(Member, payload.member_id)
     if member is None:
@@ -64,7 +70,11 @@ def create_loan(payload: s.LoanCreate, db: Session = Depends(get_db)):
     return loan
 
 
-@router.post("/{loan_id}/return", response_model=s.LoanRead)
+@router.post(
+    "/{loan_id}/return",
+    response_model=s.LoanRead,
+    dependencies=[Depends(verify_api_key)],
+)
 def return_loan(loan_id: int, db: Session = Depends(get_db)):
     loan = db.get(Loan, loan_id)
     if loan is None:
