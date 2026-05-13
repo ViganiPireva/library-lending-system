@@ -206,6 +206,75 @@ LOANS = [
 # ---------------------------------------------------------------------------
 
 
+def seed_database(db) -> None:
+    """Insert sample data into an existing Session.
+
+    The caller is responsible for committing. Assumes empty tables on entry —
+    use `seed()` from the CLI for the wipe-and-reseed flow; tests pass in a
+    freshly created in-memory engine.
+    """
+    # Categories
+    categories_by_name: dict[str, Category] = {}
+    for name in CATEGORIES:
+        cat = Category(name=name)
+        db.add(cat)
+        categories_by_name[name] = cat
+    db.flush()
+
+    # Authors
+    authors_by_name: dict[str, Author] = {}
+    for full_name, country in AUTHORS:
+        a = Author(full_name=full_name, country=country)
+        db.add(a)
+        authors_by_name[full_name] = a
+    db.flush()
+
+    # Members
+    members_by_name: dict[str, Member] = {}
+    for full_name, email, join_offset, is_active in MEMBERS:
+        m = Member(
+            full_name=full_name,
+            email=email,
+            join_date=TODAY - timedelta(days=join_offset),
+            is_active=is_active,
+        )
+        db.add(m)
+        members_by_name[full_name] = m
+    db.flush()
+
+    # Books (with author M:N relationship)
+    books_by_title: dict[str, Book] = {}
+    for title, isbn, category_name, year, author_names in BOOKS:
+        b = Book(
+            title=title,
+            isbn=isbn,
+            category_id=categories_by_name[category_name].id,
+            total_copies=TOTAL_COPIES[title],
+            published_year=year,
+        )
+        b.authors = [authors_by_name[n] for n in author_names]
+        db.add(b)
+        books_by_title[title] = b
+    db.flush()
+
+    # Loans
+    for member_name, book_title, loan_offset, due_offset, return_offset in LOANS:
+        loan_date = TODAY - timedelta(days=loan_offset)
+        due_date = loan_date + timedelta(days=due_offset)
+        return_date = (
+            TODAY - timedelta(days=return_offset) if return_offset is not None else None
+        )
+        ln = Loan(
+            member_id=members_by_name[member_name].id,
+            book_id=books_by_title[book_title].id,
+            loan_date=loan_date,
+            due_date=due_date,
+            return_date=return_date,
+        )
+        db.add(ln)
+    db.flush()
+
+
 def seed() -> None:
     print("Wiping existing data...")
     with SessionLocal() as db:
@@ -220,66 +289,7 @@ def seed() -> None:
         db.execute(delete(Category))
         db.commit()
 
-        # Categories
-        categories_by_name: dict[str, Category] = {}
-        for name in CATEGORIES:
-            cat = Category(name=name)
-            db.add(cat)
-            categories_by_name[name] = cat
-        db.flush()
-
-        # Authors
-        authors_by_name: dict[str, Author] = {}
-        for full_name, country in AUTHORS:
-            a = Author(full_name=full_name, country=country)
-            db.add(a)
-            authors_by_name[full_name] = a
-        db.flush()
-
-        # Members
-        members_by_name: dict[str, Member] = {}
-        for full_name, email, join_offset, is_active in MEMBERS:
-            m = Member(
-                full_name=full_name,
-                email=email,
-                join_date=TODAY - timedelta(days=join_offset),
-                is_active=is_active,
-            )
-            db.add(m)
-            members_by_name[full_name] = m
-        db.flush()
-
-        # Books (with author M:N relationship)
-        books_by_title: dict[str, Book] = {}
-        for title, isbn, category_name, year, author_names in BOOKS:
-            b = Book(
-                title=title,
-                isbn=isbn,
-                category_id=categories_by_name[category_name].id,
-                total_copies=TOTAL_COPIES[title],
-                published_year=year,
-            )
-            b.authors = [authors_by_name[n] for n in author_names]
-            db.add(b)
-            books_by_title[title] = b
-        db.flush()
-
-        # Loans
-        for member_name, book_title, loan_offset, due_offset, return_offset in LOANS:
-            loan_date = TODAY - timedelta(days=loan_offset)
-            due_date = loan_date + timedelta(days=due_offset)
-            return_date = (
-                TODAY - timedelta(days=return_offset) if return_offset is not None else None
-            )
-            ln = Loan(
-                member_id=members_by_name[member_name].id,
-                book_id=books_by_title[book_title].id,
-                loan_date=loan_date,
-                due_date=due_date,
-                return_date=return_date,
-            )
-            db.add(ln)
-
+        seed_database(db)
         db.commit()
 
         # Summary

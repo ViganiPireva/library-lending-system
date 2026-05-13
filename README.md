@@ -50,6 +50,12 @@ export API_KEY=changeme-in-production
 
 If `API_KEY` is unset the server starts in dev mode and write endpoints (POST/PATCH/DELETE) are unauthenticated — fine for local work, never for prod.
 
+Run the test suite (auth is exercised by default — conftest.py sets `API_KEY` for the pytest process only, so this does not require the env var to be set in your shell):
+
+```
+pytest -v
+```
+
 Run the API server:
 
 ```
@@ -82,7 +88,7 @@ lighthouse
 
 Known limitations (things I would fix with more time):
 
-- No automated pytest suite. There are four smoke scripts under `scripts/` (`smoke_test.py`, `smoke_loans.py`, `smoke_search.py`, `smoke_reports.py`) that exercise every endpoint with assertions, but they are sequential scripts with shared state, not pytest fixtures.
+- The four smoke scripts under `scripts/` (`smoke_test.py`, `smoke_loans.py`, `smoke_search.py`, `smoke_reports.py`) still exist alongside `pytest`. The pytest suite is the source of truth for correctness; the smoke scripts are kept because they exercise a live `uvicorn` instead of `TestClient`, which catches a different class of issue (process startup, real HTTP framing).
 - API key auth is a single shared `X-API-Key` header, not per-user. No rate limiting. A production deployment would use OAuth2/JWT or short-lived tokens with per-caller identity.
 - Search uses `lower(title) LIKE` for portability across SQLite and Postgres. For a larger catalog a real full-text index (Postgres `tsvector`) or an external search engine would be more appropriate.
 - Flipping a member to `is_active = false` does not force-return their outstanding loans. The "inactive member cannot borrow" rule is enforced only at loan creation.
